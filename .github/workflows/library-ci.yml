@@ -3,6 +3,11 @@ name: CI
 on:
   workflow_call:
     inputs:
+      java-version:
+        type: string
+        required: false
+        default: '25'
+        description: JDK version for actions/setup-java.
       mvn-verify-opts:
         type: string
         required: false
@@ -57,7 +62,7 @@ jobs:
       - name: Set up JDK
         uses: actions/setup-java@v6
         with:
-          java-version: '25'
+          java-version: ${{ inputs.java-version }}
           distribution: 'temurin'
 
       - name: Set up Maven
