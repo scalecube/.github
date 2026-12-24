@@ -21,6 +21,7 @@ on:
         description: |
           Force publish artifacts. 
           If false, artifacts will be published only on `release` or on `push` to `develop/master`.
+          Ignored on pull requests from `develop/master`: they build the merge result and would overwrite the branch image.
       tests:
         type: boolean
         required: false
@@ -537,7 +538,8 @@ jobs:
     outputs:
       images: ${{ steps.pushDockerImages.outputs.images }}
     if: >
-      (github.event_name != 'schedule' && inputs.force-publish == true)
+      (github.event_name != 'schedule' && inputs.force-publish == true
+        && !(github.event_name == 'pull_request' && (github.head_ref == 'develop' || github.head_ref == 'master')))
       || (github.event_name == 'push' && (github.ref_name == 'develop' || github.ref_name == 'master'))
       || github.event_name == 'release'
     name: Push artifacts
