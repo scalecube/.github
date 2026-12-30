@@ -71,11 +71,13 @@ on:
       logs-path:
         type: string
         required: false
-        default: '**/logs/**/*.log'
+        default: |
+          **/logs/**/*.log
+          **/hs_err_pid*.log
         description: |
           Test logs to upload as the `logs-*` artifact, one path or glob per line.
           Default: the log files under any `logs` directory, e.g. `<module>/logs/<repo>/<id>/server.log`
-          written by services started in tests (`env.logDir=logs/...`).
+          written by services started in tests with `-DlogAppender=FILE`, and the crash logs of the JVM.
     secrets:
       ORGANIZATION_TOKEN:
         required: true
@@ -171,15 +173,31 @@ jobs:
         run: mvn verify ${{ matrix.mvn-verify-opts }} -Dgithub.event.release.prerelease="${{ github.event.release.prerelease }}" -B -ntp
         env:
           GITHUB_TOKEN: ${{ secrets.ORGANIZATION_TOKEN }}
+      # The job index makes the name unique, the test group, test class or module makes it readable
+      - name: Name logs
+        id: logs-name
+        if: always() && inputs.tests == true && github.event_name != 'release'
+        env:
+          OPTS: ${{ matrix.mvn-verify-opts }}
+        run: |
+          label=""
+          for option in -Dgroups= -Dit.test= '-pl '; do
+            label=$(sed -nE "s/^(.* )?${option}([^ ]+).*/\2/p" <<< "$OPTS" | tr -cs 'A-Za-z0-9._,\n' '-' | sed -E 's/^-+|-+$//g' | cut -c1-60)
+            if [ -n "$label" ]; then break; fi
+          done
+          echo "name=logs-${{ github.run_number }}-${{ github.run_attempt }}-${label:+$label-}${{ strategy.job-index }}" >> $GITHUB_OUTPUT
       - name: Upload logs
-        if: always() && inputs.tests == true
+        id: upload-logs
+        if: always() && steps.logs-name.outputs.name != ''
         uses: actions/upload-artifact@v7
         with:
-          # The shard index keeps the logs of test shards that run on runners with the same name
-          name: logs-${{ github.run_id }}-${{ github.run_number }}-${{ runner.name }}-${{ strategy.job-index }}
+          name: ${{ steps.logs-name.outputs.name }}
           path: ${{ inputs.logs-path }}
-          if-no-files-found: ignore
-          overwrite: true
+          # Without the file appender the logs are in the output of the job
+          if-no-files-found: ${{ contains(matrix.mvn-verify-opts, '-DlogAppender=FILE') && 'warn' || 'ignore' }}
+      - name: Link logs
+        if: always() && steps.upload-logs.outputs.artifact-url != ''
+        run: echo "[Download logs](${{ steps.upload-logs.outputs.artifact-url }})" >> $GITHUB_STEP_SUMMARY
       # Codacy reuses the classes built above instead of building the project in a separate job.
       # It runs after the tests, so it is skipped when they fail.
       # The code is the same in every test shard, so only the first shard runs it.
