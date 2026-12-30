@@ -185,7 +185,9 @@ jobs:
             label=$(sed -nE "s/^(.* )?${option}([^ ]+).*/\2/p" <<< "$OPTS" | tr -cs 'A-Za-z0-9._,\n' '-' | sed -E 's/^-+|-+$//g' | cut -c1-60)
             if [ -n "$label" ]; then break; fi
           done
-          echo "name=logs-${{ github.run_number }}-${{ github.run_attempt }}-${{ strategy.job-index }}${label:+-$label}" >> $GITHUB_OUTPUT
+          attempt=${{ github.run_attempt }}
+          if [ "$attempt" = 1 ]; then attempt=""; fi
+          echo "name=logs-${label:+$label-}${{ github.run_number }}-${{ strategy.job-index }}${attempt:+-attempt$attempt}" >> $GITHUB_OUTPUT
       - name: Upload logs
         id: upload-logs
         if: always() && steps.logs-name.outputs.name != ''
