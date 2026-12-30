@@ -71,11 +71,13 @@ on:
       logs-path:
         type: string
         required: false
-        default: '**/*.log'
+        default: |
+          **/logs/**/*.log
+          **/hs_err_pid*.log
         description: |
           Test logs to upload as the `logs-*` artifact, one path or glob per line.
-          Default: all log files, e.g. `<module>/logs/<repo>/<id>/server.log` written by services started in tests
-          with `-DlogAppender=FILE`, or `hs_err_pid*.log` of a crashed JVM.
+          Default: the log files under any `logs` directory, e.g. `<module>/logs/<repo>/<id>/server.log`
+          written by services started in tests with `-DlogAppender=FILE`, and the crash logs of the JVM.
     secrets:
       ORGANIZATION_TOKEN:
         required: true
