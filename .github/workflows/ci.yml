@@ -173,6 +173,32 @@ jobs:
         run: mvn verify ${{ matrix.mvn-verify-opts }} -Dgithub.event.release.prerelease="${{ github.event.release.prerelease }}" -B -ntp
         env:
           GITHUB_TOKEN: ${{ secrets.ORGANIZATION_TOKEN }}
+      # A green job hides the tests which passed only on a rerun
+      - name: Summarize failed tests
+        if: always() && inputs.tests == true && github.event_name != 'release'
+        continue-on-error: true
+        shell: python3 {0}
+        run: |
+          import glob, html, os
+          import xml.etree.ElementTree as ET
+
+          rows, traces = '', ''
+          for report in glob.glob('**/target/*-reports/TEST-*.xml', recursive=True):
+              for case in ET.parse(report).iter('testcase'):
+                  errors = [e for e in case if e.tag.lower().endswith(('failure', 'error'))]
+                  if errors:
+                      test = f"{case.get('classname').split('.')[-1]}.{case.get('name')}"
+                      failed = any(e.tag in ('failure', 'error') for e in errors)
+                      result = '❌ failed' if failed else '⚠️ passed on rerun'
+                      message = html.escape(' '.join(errors[0].get('message', '').split())[:200]).replace('|', '&#124;')
+                      rows += f'| {test} | {result} | {message} |\n'
+                      for e in errors:
+                          traces += f"=== {test}: {result}\n{e.findtext('stackTrace') or e.text}\n"
+          if rows:
+              with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
+                  f.write(f'\n| Test | Result | Error |\n|---|---|---|\n{rows}\n')
+              with open('failed-tests.log', 'w') as f:
+                  f.write(traces)
       # The job index makes the name unique, the test group, test class or module makes it readable
       - name: Name logs
         id: logs-name
@@ -192,7 +218,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.logs-name.outputs.name }}
-          path: ${{ inputs.logs-path }}
+          path: |
+            ${{ inputs.logs-path }}
+            failed-tests.log
           # Without the file appender the logs are in the output of the job
           if-no-files-found: ${{ contains(matrix.mvn-verify-opts, '-DlogAppender=FILE') && 'warn' || 'ignore' }}
       - name: Link logs
